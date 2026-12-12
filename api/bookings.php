@@ -4,6 +4,8 @@
  * Lists bookings (GET) and creates a new booking (POST).
  *
  *   GET  -> students see their own bookings, faculty see bookings on their slots
+ *           ?view=active  (default) -> pending, approved, rescheduled, ...
+ *           ?view=history           -> completed, declined, cancelled
  *   POST -> a student books an available slot
  * KEY FEATURE: one slot = one student. This is enforced on the SERVER by
  * three layers (see the POST section), so it can't be bypassed from the browser.
@@ -25,35 +27,44 @@ if ($method === 'GET') {
     // Any logged-in user may continue (401 if nobody is logged in)
     $user = require_login();
 
+    // ---- Which list does the screen want? ----
+    // 'active'  -> bookings still in progress
+    // 'history' -> finished bookings (completed, declined, cancelled)
+    // $statusCond only ever holds one of these two fixed strings, never user input.
+    $view = $_GET['view'] ?? 'active';
+    $statusCond = ($view === 'history')
+        ? "AND b.status IN ('completed', 'declined', 'cancelled')"
+        : "AND b.status NOT IN ('completed', 'declined', 'cancelled')";
+
     if ($user['role'] === 'student') {
         // ---- STUDENT VIEW: only the student's own bookings ----
         // We join slots (date, time, location) and users (faculty name).
         // TIME_FORMAT makes friendly labels like "8:00 AM" for the screen.
         $stmt = $pdo->prepare(
-            'SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location,
-                    TIME_FORMAT(s.start_time, "%l:%i %p") AS start_time_label,
-                    TIME_FORMAT(s.end_time, "%l:%i %p") AS end_time_label,
+            "SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location,
+                    TIME_FORMAT(s.start_time, '%l:%i %p') AS start_time_label,
+                    TIME_FORMAT(s.end_time, '%l:%i %p') AS end_time_label,
                     u.full_name AS faculty_name, u.department AS faculty_department
              FROM bookings b
              JOIN slots s ON b.slot_id = s.id
              JOIN users u ON s.faculty_id = u.id
-             WHERE b.student_id = ?
-             ORDER BY s.slot_date DESC, s.start_time DESC'
+             WHERE b.student_id = ? $statusCond
+             ORDER BY s.slot_date DESC, s.start_time DESC"
         );
         $stmt->execute([$user['id']]); // only this student's rows, never anyone else's
     } else {
         // ---- FACULTY VIEW: bookings made on this faculty member's slots ----
         // Here we join the student's details (name, ID number, email).
         $stmt = $pdo->prepare(
-            'SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location,
-                    TIME_FORMAT(s.start_time, "%l:%i %p") AS start_time_label,
-                    TIME_FORMAT(s.end_time, "%l:%i %p") AS end_time_label,
+            "SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location,
+                    TIME_FORMAT(s.start_time, '%l:%i %p') AS start_time_label,
+                    TIME_FORMAT(s.end_time, '%l:%i %p') AS end_time_label,
                     st.full_name AS student_name, st.student_id AS student_number, st.email AS student_email
              FROM bookings b
              JOIN slots s ON b.slot_id = s.id
              JOIN users st ON b.student_id = st.id
-             WHERE s.faculty_id = ?
-             ORDER BY s.slot_date ASC, s.start_time ASC'
+             WHERE s.faculty_id = ? $statusCond
+             ORDER BY s.slot_date ASC, s.start_time ASC"
         );
         $stmt->execute([$user['id']]); // only slots owned by this faculty member
     }
