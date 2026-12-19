@@ -16,15 +16,25 @@ if (empty($_SESSION['csrf_token'])) {
 }
 $csrf = $_SESSION['csrf_token'];
 
-$locationOptions = [
-    'IT Faculty Room',
-    'College of IT Dean\'s Office',
-    'IT Computer Lab 1',
-    'IT Computer Lab 2',
-    'Google Meet (Online)',
-    'Zoom Meeting (Online)',
-    'MS Teams (Online)',
+// Mga suhestiyon lang ito. Puwedeng mag-type ng sariling lugar ang faculty.
+$locationSuggestions = [
+    'Faculty Room',
+    'Dean\'s Office',
+    'Department Office',
+    'Library Consultation Room',
+    'Computer Laboratory',
 ];
+
+/* ---------- Location validation ---------- */
+function validateLocation(string $loc): void
+{
+    if ($loc === '') {
+        throw new RuntimeException('Please enter a location.');
+    }
+    if (mb_strlen($loc) > 150) {
+        throw new RuntimeException('Location is too long (max 150 characters).');
+    }
+}
 
 /* ---------- Validation helper ----------
  * Chine-check ang date, oras, at overlap sa ibang slot ng faculty.
@@ -78,9 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $end   = trim($_POST['end_time'] ?? '');
             $loc   = trim($_POST['location'] ?? '');
 
-            if (!in_array($loc, $locationOptions, true)) {
-                throw new RuntimeException('Please choose a valid location.');
-            }
+            validateLocation($loc);
             validateSlotTimes($pdo, $fid, $date, $start, $end, 0, false);
 
             $stmt = $pdo->prepare('INSERT INTO slots (faculty_id, slot_date, start_time, end_time, location) VALUES (?, ?, ?, ?, ?)');
@@ -108,10 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($slot['status'] !== 'available') {
                 throw new RuntimeException('This slot already has a booking. Use Reschedule in Student Bookings instead.');
             }
-            // Puwede ang kasalukuyang location (kahit luma) o isa sa listahan
-            if (!in_array($loc, $locationOptions, true) && $loc !== $slot['location']) {
-                throw new RuntimeException('Please choose a valid location.');
-            }
+            validateLocation($loc);
 
             $dateUnchanged = ($date === $slot['slot_date']);
             validateSlotTimes($pdo, $fid, $date, $start, $end, $slotId, $dateUnchanged);
@@ -206,6 +211,13 @@ require_once __DIR__ . '/includes/header.php';
   <div class="alert-error"><?= htmlspecialchars($errorMsg) ?></div>
 <?php endif; ?>
 
+<!-- Mga suhestiyon para sa Location (ginagamit ng add form at ng edit rows) -->
+<datalist id="locationList">
+  <?php foreach ($locationSuggestions as $opt): ?>
+    <option value="<?= htmlspecialchars($opt) ?>">
+  <?php endforeach; ?>
+</datalist>
+
 <div class="card">
   <h2>Add New Consultation Slot</h2>
   <form method="POST">
@@ -225,12 +237,9 @@ require_once __DIR__ . '/includes/header.php';
         <input type="time" name="end_time" required>
       </div>
       <div class="form-group">
-        <label>Location / Platform</label>
-        <select name="location" required>
-          <?php foreach ($locationOptions as $loc): ?>
-            <option value="<?= htmlspecialchars($loc) ?>"><?= htmlspecialchars($loc) ?></option>
-          <?php endforeach; ?>
-        </select>
+        <label>Location</label>
+        <input type="text" name="location" list="locationList" maxlength="150"
+               placeholder="e.g. Faculty Room, Room 204" required>
       </div>
     </div>
     <button type="submit" class="btn btn-primary">+ Create Slot</button>
@@ -246,7 +255,7 @@ require_once __DIR__ . '/includes/header.php';
           <th>Date</th>
           <th>Start</th>
           <th>End</th>
-          <th>Location / Platform</th>
+          <th>Location</th>
           <th>Status</th>
           <th>Assigned Student</th>
           <th>Actions</th>
@@ -268,20 +277,8 @@ require_once __DIR__ . '/includes/header.php';
             <td><input type="time" name="start_time" form="<?= $formId ?>" value="<?= htmlspecialchars(substr($s['start_time'], 0, 5)) ?>" <?= $dis ?>></td>
             <td><input type="time" name="end_time" form="<?= $formId ?>" value="<?= htmlspecialchars(substr($s['end_time'], 0, 5)) ?>" <?= $dis ?>></td>
             <td>
-              <select name="location" form="<?= $formId ?>" style="min-width:170px;" <?= $dis ?>>
-                <?php
-                $found = false;
-                foreach ($locationOptions as $loc):
-                    if ($loc === $s['location']) $found = true;
-                ?>
-                  <option value="<?= htmlspecialchars($loc) ?>" <?= $loc === $s['location'] ? 'selected' : '' ?>>
-                    <?= htmlspecialchars($loc) ?>
-                  </option>
-                <?php endforeach; ?>
-                <?php if (!$found && $s['location'] !== ''): ?>
-                  <option value="<?= htmlspecialchars($s['location']) ?>" selected><?= htmlspecialchars($s['location']) ?></option>
-                <?php endif; ?>
-              </select>
+              <input type="text" name="location" form="<?= $formId ?>" list="locationList" maxlength="150"
+                     value="<?= htmlspecialchars($s['location']) ?>" style="min-width:170px;" required <?= $dis ?>>
             </td>
             <td><span class="badge badge-<?= htmlspecialchars($s['status']) ?>"><?= htmlspecialchars($s['status']) ?></span></td>
             <td><?= htmlspecialchars($s['student_name'] ?? '— Open —') ?></td>
