@@ -72,5 +72,5 @@ CREATE TABLE IF NOT EXISTS consultation_notes (
 -- INSERT IGNORE skips a row if the email already exists.
 -- ----------------------------------------------------------------------------
 INSERT IGNORE INTO users (full_name, email, password_hash, role, student_id, department) VALUES
-('Prof. Renato Serino', 'faculty@ustp.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'faculty', NULL, 'Information Technology'),
-('Juan Dela Cruz', 'student@ustp.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'student', '2023300123', 'BSIT-3D');
+('Prof. Renato Serino', 'faculty@lcc.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'faculty', NULL, 'Information Technology'),
+('Juan Dela Cruz', 'student@lcc.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'student', '2023300123', 'BSIT-3D');
