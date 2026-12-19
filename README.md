@@ -46,7 +46,7 @@ When a booking is cancelled or declined, the slot is set back to `available`, an
 - Faculty cannot create overlapping slots or slots in the past.
 - Every PHP endpoint checks the user's role on the server, and the faculty portal also uses a CSRF(CROSS-SITE REQUEST FORGERY) token on every form.
 
-## Demo accounts (seed data)
+## Demo Accounts
 Both accounts use the password `password`. These are seed accounts for the demo only.
 
 | Role | Email |
