@@ -10,7 +10,7 @@ const FACULTY_HOME = import.meta.env.VITE_FACULTY_HOME || '/faculty/dashboard.ph
 // Faculty kung VITE_PORTAL=faculty O kung naay "faculty" ang domain name
 const PORTAL =
   import.meta.env.VITE_PORTAL === 'faculty' ||
-  window.location.hostname.includes('faculty')
+    window.location.hostname.includes('faculty')
     ? 'faculty'
     : 'student';
 
