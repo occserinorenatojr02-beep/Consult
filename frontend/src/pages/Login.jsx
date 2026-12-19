@@ -14,6 +14,12 @@ const PORTAL =
     ? 'faculty'
     : 'student';
 
+// Demo accounts (seed data). Tangtanga kini human sa demo.
+const DEMO_ACCOUNTS = {
+  faculty: { email: 'faculty@lcc.edu.ph', password: 'password' },
+  student: { email: 'student@lcc.edu.ph', password: 'password' },
+};
+
 const styles = `
 @import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap');
 
@@ -275,6 +281,56 @@ const styles = `
   color: var(--ink-soft);
 }
 
+/* Demo account box */
+.login-demo {
+  margin-top: 1.5rem;
+  padding: 0.9rem 1rem;
+  background: var(--bg);
+  border: 1px dashed #b7bfcb;
+  border-radius: 0.625rem;
+}
+
+.login-demo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.login-demo-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.login-demo-list {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.login-demo-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+}
+
+.login-demo-list dt {
+  color: var(--muted);
+}
+
+.login-demo-list dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+  text-align: right;
+}
+
 /* Tablet and mobile: stack, compact brand header */
 @media (max-width: 820px) {
   .login-page {
@@ -322,6 +378,7 @@ export default function Login() {
   const navigate = useNavigate();
   const role = PORTAL; // fixed sa domain: wala nay tabs
   const isFaculty = role === 'faculty';
+  const demo = DEMO_ACCOUNTS[role];
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -453,6 +510,22 @@ export default function Login() {
               {isFaculty ? 'New faculty? ' : 'New student? '}
               <Link to="/register">Create an account</Link>
             </p>
+
+            <div className="login-demo" aria-label="Demo account">
+              <div className="login-demo-head">
+                <span className="login-demo-title">Demo account</span>
+              </div>
+              <dl className="login-demo-list">
+                <div>
+                  <dt>Email</dt>
+                  <dd>{demo.email}</dd>
+                </div>
+                <div>
+                  <dt>Password</dt>
+                  <dd>{demo.password}</dd>
+                </div>
+              </dl>
+            </div>
           </div>
         </section>
       </main>
