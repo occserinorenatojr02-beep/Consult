@@ -30,7 +30,7 @@ const STATUS_TRANSITIONS = [
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bookingId = (int)($_POST['booking_id'] ?? 0);
     $status    = $_POST['status'] ?? '';
-    $remarks   = trim($_POST['faculty_remarks'] ?? '');
+    $remarks   = trim($_POST['faculty_remarks'] ?? ''); // gamit lang sa Reschedule note
 
     try {
         // CSRF check
@@ -59,11 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slotId        = (int)$booking['slot_id'];
         $currentStatus = $booking['status'];
 
-        if ($status === 'save_remarks') {
-            $upd = $pdo->prepare('UPDATE bookings SET faculty_remarks = ? WHERE id = ?');
-            $upd->execute([$remarks !== '' ? $remarks : null, $bookingId]);
-
-        } elseif (array_key_exists($status, STATUS_TRANSITIONS)) {
+        if (array_key_exists($status, STATUS_TRANSITIONS)) {
             // Status guard
             $allowed = STATUS_TRANSITIONS[$currentStatus] ?? [];
             if (!in_array($status, $allowed, true)) {
@@ -148,10 +144,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /* ---------- Messages ---------- */
 $msgMap = [
-    'save_remarks' => 'Faculty remarks saved.',
-    'approved'     => 'Booking marked as Approved.',
-    'rescheduled'  => 'Consultation rescheduled.',
-    'declined'     => 'Booking declined and slot reopened.',
+    'approved'    => 'Booking marked as Approved.',
+    'rescheduled' => 'Consultation rescheduled.',
+    'declined'    => 'Booking declined and slot reopened.',
 ];
 $msg = $msgMap[$_GET['msg'] ?? ''] ?? '';
 
@@ -217,8 +212,6 @@ require_once __DIR__ . '/includes/header.php';
   .dots-resched  { color: #d97706; }
   .dots-decline  { color: #dc2626; }
   .dots-divider  { height: 1px; background: var(--border); margin: 0.25rem 0; }
-  .remarks-inline-form { display: flex; align-items: center; gap: 6px; }
-  .remarks-inline-form input { flex: 1; min-width: 0; width: 100%; }
   .alert-error {
     background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
     padding: 0.8rem 1rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.9rem;
@@ -262,8 +255,7 @@ require_once __DIR__ . '/includes/header.php';
     .table-responsive td:nth-child(2)::before { content: 'Student'; }
     .table-responsive td:nth-child(3)::before { content: 'Consultation Purpose'; }
     .table-responsive td:nth-child(4)::before { content: 'Status'; }
-    .table-responsive td:nth-child(5)::before { content: 'Remarks'; }
-    .table-responsive td:nth-child(6)::before { content: 'Action'; }
+    .table-responsive td:nth-child(5)::before { content: 'Action'; }
     .table-responsive td[colspan]::before { display: none; }
 
     /* Dropdown: mo-open pa-right, dili mugawas sa wala sa screen */
@@ -273,7 +265,7 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="page-header">
   <h1>Student Consultation Requests</h1>
-  <p>Review student topics, leave remarks, or manage booking status via the action menu.</p>
+  <p>Review student topics and manage booking status via the action menu.</p>
 </div>
 
 <?php if ($msg): ?>
@@ -288,17 +280,16 @@ require_once __DIR__ . '/includes/header.php';
     <table>
       <thead>
         <tr>
-          <th style="width:17%;">Schedule &amp; Venue</th>
-          <th style="width:18%;">Student</th>
-          <th style="width:24%;">Consultation Purpose</th>
-          <th style="width:11%;">Status</th>
-          <th style="width:23%;">Remarks</th>
-          <th style="width:7%; text-align:center;">Action</th>
+          <th style="width:21%;">Schedule &amp; Venue</th>
+          <th style="width:21%;">Student</th>
+          <th style="width:34%;">Consultation Purpose</th>
+          <th style="width:13%;">Status</th>
+          <th style="width:11%; text-align:center;">Action</th>
         </tr>
       </thead>
       <tbody>
         <?php if (!$bookings): ?>
-          <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:1.5rem;">No student bookings found.</td></tr>
+          <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1.5rem;">No student bookings found.</td></tr>
         <?php endif; ?>
         <?php foreach ($bookings as $b):
           $actions = STATUS_TRANSITIONS[$b['status']] ?? [];
@@ -327,22 +318,6 @@ require_once __DIR__ . '/includes/header.php';
 
             <td>
               <span class="badge badge-<?= htmlspecialchars($b['status']) ?>"><?= htmlspecialchars($b['status']) ?></span>
-            </td>
-
-            <td>
-              <form method="POST" class="remarks-inline-form">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
-                <input type="hidden" name="booking_id" value="<?= (int)$b['id'] ?>">
-                <input type="hidden" name="status" value="save_remarks">
-                <input
-                  type="text"
-                  name="faculty_remarks"
-                  placeholder="Write remarks..."
-                  value="<?= htmlspecialchars($b['faculty_remarks'] ?? '') ?>"
-                  style="font-size:0.83rem; padding:0.42rem 0.6rem;"
-                >
-                <button type="submit" class="btn btn-primary btn-sm" title="Save Remarks">Save</button>
-              </form>
             </td>
 
             <td style="text-align:center;">
@@ -378,7 +353,6 @@ require_once __DIR__ . '/includes/header.php';
                             data-date="<?= htmlspecialchars($b['slot_date'], ENT_QUOTES) ?>"
                             data-start="<?= substr($b['start_time'], 0, 5) ?>"
                             data-end="<?= substr($b['end_time'], 0, 5) ?>"
-                            data-remarks="<?= htmlspecialchars($b['faculty_remarks'] ?? '', ENT_QUOTES) ?>"
                           >
                             <?= $item['icon'] ?> <?= $item['label'] ?>
                           </button>
@@ -433,7 +407,7 @@ require_once __DIR__ . '/includes/header.php';
       </div>
 
       <div class="form-group" style="margin-bottom:1.1rem;">
-        <label>Reschedule Note / Remarks</label>
+        <label>Reschedule Note (optional)</label>
         <input type="text" name="faculty_remarks" id="reschedRemarks" placeholder="Reason for rescheduling...">
       </div>
 
@@ -476,7 +450,7 @@ document.querySelectorAll('.js-resched').forEach(btn => {
     document.getElementById('reschedDate').value = d.date;
     document.getElementById('reschedStart').value = d.start;
     document.getElementById('reschedEnd').value = d.end;
-    document.getElementById('reschedRemarks').value = d.remarks;
+    document.getElementById('reschedRemarks').value = '';
     modal.style.display = 'flex';
   });
 });
