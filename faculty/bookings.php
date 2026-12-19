@@ -16,14 +16,12 @@ if (empty($_SESSION['csrf_token'])) {
 }
 $csrf = $_SESSION['csrf_token'];
 
-/* ---------- Allowed status transitions ----------
- * current status => actions na puwedeng gawin.
- * Ginagamit ito pareho sa pag-validate (server) at sa pag-render ng menu.
- */
+/* ---------- Allowed status transitions ---------- */
+
 const STATUS_TRANSITIONS = [
-    'pending'     => ['approved', 'rescheduled', 'completed', 'declined'],
-    'approved'    => ['rescheduled', 'completed', 'declined'],
-    'rescheduled' => ['approved', 'completed', 'declined'],
+    'pending'     => ['approved', 'rescheduled', 'declined'],
+    'approved'    => ['rescheduled', 'declined'],
+    'rescheduled' => ['approved', 'declined'],
     'completed'   => ['approved', 'rescheduled', 'declined'],
     'declined'    => [],
 ];
@@ -153,7 +151,6 @@ $msgMap = [
     'save_remarks' => 'Faculty remarks saved.',
     'approved'     => 'Booking marked as Approved.',
     'rescheduled'  => 'Consultation rescheduled.',
-    'completed'    => 'Consultation marked as Completed.',
     'declined'     => 'Booking declined and slot reopened.',
 ];
 $msg = $msgMap[$_GET['msg'] ?? ''] ?? '';
@@ -183,10 +180,6 @@ $menuItems = [
     'rescheduled' => [
         'label' => 'Reschedule', 'class' => 'dots-resched',
         'icon'  => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
-    ],
-    'completed' => [
-        'label' => 'Completed', 'class' => 'dots-complete',
-        'icon'  => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
     ],
     'declined' => [
         'label' => 'Declined', 'class' => 'dots-decline',
@@ -222,7 +215,6 @@ require_once __DIR__ . '/includes/header.php';
   .dots-item:hover { background: #f8fafc; }
   .dots-approve  { color: #059669; }
   .dots-resched  { color: #d97706; }
-  .dots-complete { color: #2563eb; }
   .dots-decline  { color: #dc2626; }
   .dots-divider  { height: 1px; background: var(--border); margin: 0.25rem 0; }
   .remarks-inline-form { display: flex; align-items: center; gap: 6px; }
