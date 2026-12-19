@@ -175,7 +175,7 @@ export default function MyBookings() {
         <Navbar />
         <main className="mb-main">
           <header className="mb-head">
-            <h2>My consultation bookings</h2>
+            <h2>My consultation Bookings</h2>
             <p>Track your appointments and cancel the ones you can no longer attend.</p>
           </header>
 
@@ -195,7 +195,7 @@ export default function MyBookings() {
           ) : bookings.length === 0 ? (
             <div className="mb-empty">
               <p>You have no bookings yet.</p>
-              <Link to="/student/slots" className="mb-cta">Browse available slots</Link>
+              <Link to="/student/slots" className="mb-cta">Browse Available Slots</Link>
             </div>
           ) : (
             <div className="mb-grid">

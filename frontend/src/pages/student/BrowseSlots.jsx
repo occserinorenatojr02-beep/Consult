@@ -132,7 +132,7 @@ export default function BrowseSlots() {
           <header className="bs-head">
             <h2>Faculty consultation slots</h2>
             <p>
-              Each slot is reserved exclusively for <strong>one student</strong>.
+              Each slot is reserved exclusively for <strong>One Student</strong>.
             </p>
           </header>
 
