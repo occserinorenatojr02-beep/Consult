@@ -416,7 +416,7 @@ export default function Login() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   autoComplete="email"
-                  placeholder={isFaculty ? 'faculty@ustp.edu.ph' : 'student@ustp.edu.ph'}
+                  placeholder={isFaculty ? 'faculty@lcc.edu.ph' : 'student@lcc.edu.ph'}
                 />
               </div>
 
