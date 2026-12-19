@@ -8,7 +8,7 @@ LCC students who want a consultation have to go to the faculty room and wait, of
 ## Tech stack
 - **Student app:** ReactJS (Vite)
 - **Faculty portal:** PHP web pages
-- **API:** PHP endpoints (`api/`) with PDO prepared statements
+- **API:** PHP endpoints (`api/`) with PDO(PHP DATA OBJECTS) prepared statements
 - **Database:** MySQL (hosted on Railway)
 
 ## Roles
@@ -44,7 +44,7 @@ When a booking is cancelled or declined, the slot is set back to `available`, an
 - Students can only cancel their own bookings, and only while they are pending.
 - Faculty can only write a note for an approved booking on their own slot, and only one note per booking.
 - Faculty cannot create overlapping slots or slots in the past.
-- Every PHP endpoint checks the user's role on the server, and the faculty portal also uses a CSRF token on every form.
+- Every PHP endpoint checks the user's role on the server, and the faculty portal also uses a CSRF(CROSS-SITE REQUEST FORGERY) token on every form.
 
 ## Demo accounts (seed data)
 Both accounts use the password `password`. These are seed accounts for the demo only.
