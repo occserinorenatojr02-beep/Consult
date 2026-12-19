@@ -329,7 +329,7 @@ export default function BookSlot() {
 
                   <form onSubmit={handleBook}>
                     <div className="bk-field">
-                      <label htmlFor="purpose">Consultation topic / purpose</label>
+                      <label htmlFor="purpose">Consultation Topic / Purpose</label>
                       <textarea
                         id="purpose"
                         required
@@ -344,7 +344,7 @@ export default function BookSlot() {
                       disabled={submitting || unavailable}
                     >
                       {submitting && <span className="bk-spinner" aria-hidden="true" />}
-                      {submitting ? 'Reserving slot…' : 'Confirm exclusive booking'}
+                      {submitting ? 'Reserving slot…' : 'Confirm Booking'}
                     </button>
                   </form>
                 </section>
