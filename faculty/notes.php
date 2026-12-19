@@ -14,7 +14,8 @@ if (empty($_SESSION['csrf_token'])) {
 }
 $csrf = $_SESSION['csrf_token'];
 
-const NOTE_MAX_LEN = 2000; // Discussion Summary
+const NOTE_MAX_LEN    = 2000; // Discussion Summary
+const REMARKS_MAX_LEN = 255;  // Remarks (palakihin kung mas malaki ang faculty_remarks column mo sa database)
 
 /* ---------- Handle POST ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -29,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Pare-parehong validation para sa add at edit
         $noteText = trim($_POST['note_text'] ?? '');
+        $remarks  = trim($_POST['faculty_remarks'] ?? '');
 
         if ($action === 'add' || $action === 'edit') {
             if ($noteText === '') {
@@ -36,6 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (mb_strlen($noteText) > NOTE_MAX_LEN) {
                 throw new RuntimeException('Discussion summary is too long (max ' . NOTE_MAX_LEN . ' characters).');
+            }
+            if (mb_strlen($remarks) > REMARKS_MAX_LEN) {
+                throw new RuntimeException('Remarks are too long (max ' . REMARKS_MAX_LEN . ' characters).');
             }
         }
 
@@ -54,8 +59,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Please choose a valid Approved or Completed consultation.');
             }
 
+            $pdo->beginTransaction();
+
             $stmt = $pdo->prepare('INSERT INTO consultation_notes (booking_id, faculty_id, note_text) VALUES (?, ?, ?)');
             $stmt->execute([$bookingId, $fid, $noteText]);
+
+            // Kung may sinulat na remarks, i-save sa booking. Kung blangko, huwag galawin ang dati.
+            if ($remarks !== '') {
+                $rem = $pdo->prepare('UPDATE bookings SET faculty_remarks = ? WHERE id = ?');
+                $rem->execute([$remarks, $bookingId]);
+            }
+
+            $pdo->commit();
 
             header('Location: notes.php?msg=added');
             exit;
@@ -63,11 +78,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'edit') {
             $noteId = (int)($_POST['note_id'] ?? 0);
 
+            // Kunin ang booking ng note (kasama ang ownership check)
+            $cur = $pdo->prepare('SELECT booking_id FROM consultation_notes WHERE id = ? AND faculty_id = ?');
+            $cur->execute([$noteId, $fid]);
+            $noteRow = $cur->fetch();
+            if (!$noteRow) {
+                throw new RuntimeException('Note not found or not yours.');
+            }
+
+            $pdo->beginTransaction();
+
             $stmt = $pdo->prepare('UPDATE consultation_notes SET note_text = ? WHERE id = ? AND faculty_id = ?');
             $stmt->execute([$noteText, $noteId, $fid]);
 
-            // Sinadyang walang rowCount check: nagbabalik ng 0 ang MySQL kapag walang nabago sa laman.
-            // Ang ownership ay sinisiguro na ng "AND faculty_id = ?".
+            // Sa edit, puwedeng burahin ang remarks (blangko = NULL)
+            $rem = $pdo->prepare('UPDATE bookings SET faculty_remarks = ? WHERE id = ?');
+            $rem->execute([$remarks !== '' ? $remarks : null, (int)$noteRow['booking_id']]);
+
+            $pdo->commit();
+
             header('Location: notes.php?msg=updated');
             exit;
 
@@ -89,10 +118,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
     } catch (RuntimeException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         $_SESSION['flash_error'] = $e->getMessage();
         header('Location: notes.php');
         exit;
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         error_log('notes.php error: ' . $e->getMessage());
         $_SESSION['flash_error'] = 'Something went wrong. Please try again.';
         header('Location: notes.php');
@@ -124,7 +155,7 @@ $bookingsStmt->execute([$fid]);
 $eligibleBookings = $bookingsStmt->fetchAll();
 
 $notesStmt = $pdo->prepare(
-    'SELECT n.*, s.slot_date, u.full_name AS student_name
+    'SELECT n.*, s.slot_date, u.full_name AS student_name, b.faculty_remarks AS remarks
      FROM consultation_notes n
      JOIN bookings b ON n.booking_id = b.id
      JOIN slots s ON b.slot_id = s.id
@@ -149,7 +180,7 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="page-header">
   <h1>Consultation Notes</h1>
-  <p>Record what was discussed for each approved or completed consultation.</p>
+  <p>Record what was discussed and leave remarks for each approved or completed consultation.</p>
 </div>
 
 <?php if ($msg): ?>
@@ -184,6 +215,11 @@ require_once __DIR__ . '/includes/header.php';
       <textarea name="note_text" rows="3" maxlength="<?= NOTE_MAX_LEN ?>" required placeholder="Key points discussed during consultation..."></textarea>
     </div>
 
+    <div style="margin-bottom:0.75rem;">
+      <label>Remarks</label>
+      <input type="text" name="faculty_remarks" maxlength="<?= REMARKS_MAX_LEN ?>" placeholder="Write remarks...">
+    </div>
+
     <button type="submit" class="btn btn-primary">Save Note</button>
   </form>
 </div>
@@ -193,17 +229,18 @@ require_once __DIR__ . '/includes/header.php';
   <div class="table-responsive">
     <table>
       <thead>
-        <tr><th>Date</th><th>Student</th><th>Notes</th><th>Actions</th></tr>
+        <tr><th>Date</th><th>Student</th><th>Notes</th><th>Remarks</th><th>Actions</th></tr>
       </thead>
       <tbody>
         <?php if (!$notes): ?>
-          <tr><td colspan="4">No notes recorded yet.</td></tr>
+          <tr><td colspan="5">No notes recorded yet.</td></tr>
         <?php endif; ?>
         <?php foreach ($notes as $n): ?>
           <tr>
             <td><?= htmlspecialchars($n['slot_date']) ?></td>
             <td><?= htmlspecialchars($n['student_name']) ?></td>
             <td><?= nl2br(htmlspecialchars($n['note_text'])) ?></td>
+            <td><?= htmlspecialchars($n['remarks'] ?? '—') ?></td>
             <td class="note-actions">
               <button
                 type="button"
@@ -211,6 +248,7 @@ require_once __DIR__ . '/includes/header.php';
                 data-id="<?= (int)$n['id'] ?>"
                 data-student="<?= htmlspecialchars($n['student_name'], ENT_QUOTES) ?>"
                 data-note="<?= htmlspecialchars($n['note_text'], ENT_QUOTES) ?>"
+                data-remarks="<?= htmlspecialchars($n['remarks'] ?? '', ENT_QUOTES) ?>"
               >Edit</button>
 
               <form method="POST" onsubmit="return confirm('Delete this note? This cannot be undone.');">
@@ -238,9 +276,14 @@ require_once __DIR__ . '/includes/header.php';
       <input type="hidden" name="action" value="edit">
       <input type="hidden" name="note_id" id="editNoteId">
 
-      <div style="margin-bottom:1.1rem;">
+      <div style="margin-bottom:0.75rem;">
         <label>Discussion Summary</label>
         <textarea name="note_text" id="editNoteText" rows="4" maxlength="<?= NOTE_MAX_LEN ?>" required></textarea>
+      </div>
+
+      <div style="margin-bottom:1.1rem;">
+        <label>Remarks</label>
+        <input type="text" name="faculty_remarks" id="editNoteRemarks" maxlength="<?= REMARKS_MAX_LEN ?>">
       </div>
 
       <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
@@ -260,6 +303,7 @@ document.querySelectorAll('.js-edit-note').forEach(btn => {
     document.getElementById('editNoteId').value = d.id;
     document.getElementById('editNoteStudent').textContent = 'Student: ' + d.student;
     document.getElementById('editNoteText').value = d.note;
+    document.getElementById('editNoteRemarks').value = d.remarks;
     noteModal.style.display = 'flex';
   });
 });
