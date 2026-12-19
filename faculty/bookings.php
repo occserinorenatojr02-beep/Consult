@@ -10,7 +10,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 $pageTitle = 'Student Bookings';
 $fid = (int)$facultyUser['id'];
 
-/* ---------- CSRF token ---------- */
+/* ---------- Cross-Site Request Forgery token ---------- */
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
