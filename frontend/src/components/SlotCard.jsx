@@ -21,11 +21,11 @@ export default function SlotCard({ slot }) {
       </p>
       {isAvailable ? (
         <Link to={`/student/book/${slot.id}`} className="btn btn-primary">
-          Book Exclusive Slot (1:1)
+          Book Slot
         </Link>
       ) : (
         <span style={{ fontSize: '0.8rem', color: '#dc2626', fontWeight: 600 }}>
-          Reserved (1 slot = 1 student)
+          Reserved
         </span>
       )}
     </div>

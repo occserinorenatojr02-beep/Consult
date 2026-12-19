@@ -148,7 +148,7 @@ export default function BrowseSlots() {
             <div className="bs-empty">
               <h3>No consultation slots posted yet</h3>
               <p>
-                Ang faculty kinahanglan una mag-add og schedule sa Faculty Portal para maka-book ka.
+                The faculty member must first add a schedule in the Faculty Portal so that you can book.
               </p>
             </div>
           ) : (
