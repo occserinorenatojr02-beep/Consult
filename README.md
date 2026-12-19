@@ -6,8 +6,8 @@
 LCC students who want a consultation have to go to the faculty room and wait, often without knowing if the professor is even available. Faculty, on the other hand, have no clear record of who asked for what. ConsultMe lets faculty post their available time slots, and lets students book a 1-on-1 consultation from their phone or browser. After the session, the faculty writes advising notes that the student can read and acknowledge.
 
 ## Tech stack
-- **Student app:** ReactJS (Vite)
-- **Faculty portal:** PHP web pages
+- **Student Portal:** ReactJS (Vite)
+- **Faculty Portal:** PHP web pages
 - **API:** PHP endpoints (`api/`) with PDO(PHP DATA OBJECTS) prepared statements
 - **Database:** MySQL (hosted on Railway)
 
