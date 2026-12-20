@@ -13,6 +13,8 @@ apply_cors();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 
+date_default_timezone_set('Asia/Manila');
+
 $method = $_SERVER['REQUEST_METHOD'];
 
 // ---------------------------------------------------------------
@@ -23,8 +25,9 @@ if ($method === 'GET') {
 
     if ($user['role'] === 'student') {
         // Student: only their own bookings, plus the advising note (if any)
+        // FIX: s.mode removed because the column no longer exists.
         $stmt = $pdo->prepare(
-            'SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location, s.mode,
+            'SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location,
                     TIME_FORMAT(s.start_time, "%l:%i %p") AS start_time_label,
                     TIME_FORMAT(s.end_time, "%l:%i %p") AS end_time_label,
                     u.full_name AS faculty_name, u.department AS faculty_department,
@@ -41,7 +44,7 @@ if ($method === 'GET') {
     } else {
         // Faculty: bookings on their own slots only
         $stmt = $pdo->prepare(
-            'SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location, s.mode,
+            'SELECT b.*, s.slot_date, s.start_time, s.end_time, s.location,
                     TIME_FORMAT(s.start_time, "%l:%i %p") AS start_time_label,
                     TIME_FORMAT(s.end_time, "%l:%i %p") AS end_time_label,
                     st.full_name AS student_name, st.student_id AS student_number, st.email AS student_email
@@ -65,9 +68,9 @@ if ($method === 'POST') {
 
     $input   = get_json_input();
     $slotId  = (int)($input['slot_id'] ?? 0);
-    $purpose = trim($input['purpose'] ?? '');
+    $purpose = is_string($input['purpose'] ?? null) ? trim($input['purpose']) : '';
     $urgency = $input['urgency'] ?? 'normal';
-    if (!in_array($urgency, ['normal', 'urgent'], true)) {
+    if (!is_string($urgency) || !in_array($urgency, ['normal', 'urgent'], true)) {
         $urgency = 'normal';
     }
 
@@ -82,7 +85,7 @@ if ($method === 'POST') {
         $pdo->beginTransaction();
 
         // Step 1: lock the slot row
-        $slotStmt = $pdo->prepare('SELECT id, status, slot_date FROM slots WHERE id = ? FOR UPDATE');
+        $slotStmt = $pdo->prepare('SELECT id, status, slot_date, start_time FROM slots WHERE id = ? FOR UPDATE');
         $slotStmt->execute([$slotId]);
         $slot = $slotStmt->fetch();
 
@@ -91,13 +94,13 @@ if ($method === 'POST') {
             json_response(['error' => 'Consultation slot not found'], 404);
         }
 
-        // Step 2: must be available and not in the past
+        // Step 2: must be available and not in the past (date AND time)
         if ($slot['status'] !== 'available') {
             $pdo->rollBack();
             json_response(['error' => 'This slot is already taken by another student (1 slot = 1 student).'], 409);
         }
-        $today = $pdo->query('SELECT CURDATE()')->fetchColumn();
-        if ($slot['slot_date'] < $today) {
+        $slotStart = new DateTime($slot['slot_date'] . ' ' . substr($slot['start_time'], 0, 5));
+        if ($slotStart <= new DateTime('now')) {
             $pdo->rollBack();
             json_response(['error' => 'This slot is already in the past.'], 409);
         }
@@ -120,7 +123,7 @@ if ($method === 'POST') {
             $updBook = $pdo->prepare(
                 'UPDATE bookings
                  SET student_id = ?, purpose = ?, urgency = ?, status = "pending",
-                     faculty_remarks = NULL, student_comment = NULL
+                     faculty_remarks = NULL
                  WHERE id = ?'
             );
             $updBook->execute([$student['id'], $purpose, $urgency, $existing['id']]);
