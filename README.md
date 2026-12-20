@@ -53,7 +53,7 @@ The faculty pages use the same idea: booking changes, reschedules and note creat
 | `pending` | `approved`, `rescheduled`, `declined` |
 | `approved` | `rescheduled`, `declined` |
 | `rescheduled` | `approved`, `rescheduled` (again), `declined` |
-| `declined`, `cancelled`, `completed` | Final. No more changes |
+| `declined`, `cancelled` | Final. No more changes |
 
 - **Decline** reopens the slot so another student can book it. If the slot's start time has already passed, the slot is set to `closed` instead. A booking that already has a consultation note cannot be declined.
 - **Reschedule** moves the booked slot itself to the new date and time. The slot stays `booked`, and the booking remarks record the new schedule. The new schedule must be in the future (date **and** time), must differ from the current one, and must not overlap another of the faculty's slots.
