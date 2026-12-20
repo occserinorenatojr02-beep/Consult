@@ -78,9 +78,7 @@ The faculty pages use the same idea: booking changes, reschedules and note creat
 - Rescheduling changes the slot's date and time directly, so the original time is not kept as a separate record (only the new schedule is written in the remarks).
 - The `completed` status exists, but nothing sets it automatically yet.
 
-## Database setup for the latest changes
-Run once in MySQL:
-
+  
 ## Demo Accounts
 Both accounts use the password `password`. These are seed accounts for the demo only. **Change or delete them on the live Railway site after grading.**
 
