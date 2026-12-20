@@ -23,7 +23,7 @@ LCC students who want a consultation have to go to the faculty room and wait, of
 | Table | Fields |
 |-------|--------|
 | users | id, full_name, email, password_hash, role (`student` / `faculty`), account_status, student_id, department, created_at |
-| slots | id, faculty_id, slot_date, start_time, end_time, mode (`face_to_face` / `online`), location, status (`available` / `booked` / `closed`), created_at |
+| slots | id, faculty_id, slot_date, start_time, end_time, location, status (`available` / `booked` / `closed`), created_at |
 | bookings | id, slot_id (UNIQUE), student_id, purpose, urgency (`normal` / `urgent`), status (`pending` / `approved` / `declined` / `rescheduled` / `completed` / `cancelled`), faculty_remarks, created_at, updated_at |
 | consultation_notes | id, booking_id (UNIQUE), faculty_id, note_text, action_items, follow_up_status (`none` / `pending` / `resolved`), comment (student acknowledgment), created_at, updated_at |
 
@@ -66,7 +66,7 @@ The faculty pages use the same idea: booking changes, reschedules, slot creation
 - Only faculty can approve, decline or reschedule a booking.
 - Students can only cancel their own bookings, and only while they are pending.
 - A booked slot is locked. Faculty cannot edit or delete it. They use Reschedule in Student Bookings instead.
-- A slot with any booking history (even declined or cancelled) cannot be deleted. The Delete button is hidden for it. It stays in the list and, if available, can be reused.
+- A slot with any booking history (even declined or cancelled) cannot be deleted. The Delete button is hidden for it, and the server refuses the request anyway. It stays in the list and, if available, can be reused.
 - A `closed` slot is read-only. It can no longer be edited or booked.
 - Faculty can only write a note for an approved or completed booking on their own slot, and only one note per booking.
 - Faculty can edit their own notes. Editing never changes the student's acknowledgment.
@@ -80,6 +80,7 @@ The faculty pages use the same idea: booking changes, reschedules, slot creation
 - The `completed` status exists, but nothing sets it automatically yet.
 - Once a booking is approved, faculty cannot reschedule or decline it, and the student cannot cancel it. The slot stays booked.
 - Approving a rescheduled booking confirms it without the student agreeing to the new time.
+- Online consultations are not a separate type. The faculty writes "Online" or a meeting link in the Location field.
 - A slot that stays `available` after its time has passed is not closed automatically.
 - A slot that was `closed` (declined after its time had passed) cannot be reopened.
 
