@@ -60,10 +60,11 @@ $csrf = $_SESSION['csrf_token'];
  * ==================================================================== */
 const STATUS_TRANSITIONS = [
     'pending'     => ['approved', 'rescheduled', 'declined'],
-    'approved'    => ['rescheduled', 'declined'],
-    // FIX: a rescheduled booking can be rescheduled again (in case of a wrong time).
+    // FIX: approved is now FINAL. No action button is shown anymore.
+    'approved'    => [],
+    // A rescheduled booking can be approved, rescheduled again, or declined.
     'rescheduled' => ['approved', 'rescheduled', 'declined'],
-    // FIX: completed is now final, a finished consultation should not be changed.
+    // A finished consultation should not be changed.
     'completed'   => [],
     'declined'    => [],
     'cancelled'   => [],
@@ -75,7 +76,7 @@ const STATUS_TRANSITIONS = [
 
 /**
  * Safely read a text value from $_POST.
- * FIX: if someone sends an array (example: status[]=x), trim() would crash.
+ * If someone sends an array (example: status[]=x), trim() would crash.
  * This returns an empty string instead of crashing.
  */
 function postStr(string $key): string
@@ -86,7 +87,7 @@ function postStr(string $key): string
 
 /**
  * Check a time and return it as "HH:MM", or null if it is not valid.
- * FIX: some browsers send "HH:MM:SS" (with seconds). We accept both formats.
+ * Some browsers send "HH:MM:SS" (with seconds). We accept both formats.
  */
 function normalizeTime(string $t): ?string
 {
@@ -112,10 +113,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bookingId = (int)($_POST['booking_id'] ?? 0);
     $status    = postStr('status');           // the NEW status the faculty wants
     $remarks   = postStr('faculty_remarks');  // optional note (used by Reschedule only)
+    $msgKey    = $status;                     // which success message to show after the redirect (may change below)
 
     try {
         // ---- Step 1: CSRF check ----
-        // hash_equals compares safely. If the token is missing or wrong, stop.
         $token = $_POST['csrf_token'] ?? '';
         if (!is_string($token) || !hash_equals($csrf, $token)) {
             throw new RuntimeException('Invalid or expired form. Please refresh the page and try again.');
@@ -154,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (array_key_exists($status, STATUS_TRANSITIONS)) {
 
             // ---- Step 5: Is this status change allowed? ----
-            // Example: a declined booking cannot be approved again.
+            // Example: a declined or approved booking cannot be changed again.
             $allowed = STATUS_TRANSITIONS[$currentStatus] ?? [];
             if (!in_array($status, $allowed, true)) {
                 throw new RuntimeException("Cannot change a {$currentStatus} booking to {$status}.");
@@ -163,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* ------------------------------------------------------------
              * CASE A: RESCHEDULE
              * Moves the slot to a new date/time and marks the booking
-             * as "rescheduled".
+             * as "rescheduled". This is the ONLY place remarks are saved.
              * ------------------------------------------------------------ */
             if ($status === 'rescheduled') {
 
@@ -188,16 +189,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('End time must be later than start time.');
                 }
 
-                // (4) The new schedule must be in the future.
-                // FIX: we check date AND time. Before, only the date was checked,
-                // so a time earlier today was accepted.
+                // (4) The new schedule must be in the future (date AND time).
                 $newStartDt = new DateTime($newDate . ' ' . $newStart);
                 if ($newStartDt <= new DateTime('now')) {
                     throw new RuntimeException('The new schedule must be in the future.');
                 }
 
                 // (5) The new schedule must be different from the current one.
-                // FIX: rescheduling to the same date and time is pointless, so reject it.
                 if (
                     $newDate === $booking['slot_date'] &&
                     $newStart === substr($booking['start_time'], 0, 5) &&
@@ -209,7 +207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // (6) No overlap with the faculty's OTHER slots on that date.
                 // Two time ranges overlap when: existing start < new end AND existing end > new start.
                 // "id <> ?" skips the slot we are moving, so it does not clash with itself.
-                // FIX: FOR UPDATE locks the range so two reschedules cannot take the same time.
+                // FOR UPDATE locks the range so two reschedules cannot take the same time.
                 $ov = $pdo->prepare(
                     'SELECT id FROM slots
                      WHERE faculty_id = ? AND slot_date = ? AND id <> ?
@@ -224,7 +222,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // (7) Save the new date/time on the slot.
                 // The slot stays 'booked' because the student still holds it.
-                // "AND faculty_id = ?" is one more safety check on ownership.
                 $updSlot = $pdo->prepare(
                     "UPDATE slots SET slot_date = ?, start_time = ?, end_time = ?, status = 'booked'
                      WHERE id = ? AND faculty_id = ?"
@@ -232,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $updSlot->execute([$newDate, $newStart . ':00', $newEnd . ':00', $slotId, $fid]);
 
                 // (8) Build the remarks the student will read.
-                // FIX: the new schedule is ALWAYS included, even when the faculty
+                // The new schedule is ALWAYS included, even when the faculty
                 // also types a reason. The note is cut at 150 characters so the
                 // whole text fits in the faculty_remarks column.
                 $autoRemark = "Rescheduled to {$newDate} ({$newStart} - {$newEnd})";
@@ -247,15 +244,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* ------------------------------------------------------------
              * CASE B: APPROVE or DECLINE
              * Only the booking status changes (plus the slot if declined).
+             * FIX: the old reschedule remarks are ERASED here, so remarks
+             * only exist while the booking is in the "rescheduled" status.
              * ------------------------------------------------------------ */
             } else {
-                $upd = $pdo->prepare('UPDATE bookings SET status = ? WHERE id = ?');
+                // A booking that already has a consultation note cannot be declined.
+                // Why: declining reopens the slot, and the booking row is reused for the next
+                // student. The new student would then be attached to the old student's note.
+                if ($status === 'declined') {
+                    $noteChk = $pdo->prepare('SELECT 1 FROM consultation_notes WHERE booking_id = ? LIMIT 1');
+                    $noteChk->execute([$bookingId]);
+                    if ($noteChk->fetchColumn() !== false) {
+                        throw new RuntimeException('This booking already has a consultation note, so it cannot be declined.');
+                    }
+                }
+
+                // FIX: clear faculty_remarks together with the status change.
+                // '' (empty string) is used instead of NULL in case the column is NOT NULL.
+                $upd = $pdo->prepare("UPDATE bookings SET status = ?, faculty_remarks = '' WHERE id = ?");
                 $upd->execute([$status, $bookingId]);
 
-                // If declined, reopen the slot so another student can book it.
                 if ($status === 'declined') {
-                    $pdo->prepare("UPDATE slots SET status = 'available' WHERE id = ? AND faculty_id = ?")
-                        ->execute([$slotId, $fid]);
+                    // Only reopen the slot if its start time is still in the future.
+                    // Otherwise students could book a slot that already passed, so close it instead.
+                    $slotStart = new DateTime($booking['slot_date'] . ' ' . substr($booking['start_time'], 0, 5));
+                    $newSlotStatus = ($slotStart > new DateTime('now')) ? 'available' : 'closed';
+                    if ($newSlotStatus === 'closed') {
+                        $msgKey = 'declined_past';   // use the "slot closed" message instead
+                    }
+                    $pdo->prepare("UPDATE slots SET status = ? WHERE id = ? AND faculty_id = ?")
+                        ->execute([$newSlotStatus, $slotId, $fid]);
                 }
             }
 
@@ -269,7 +287,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Redirect so a page refresh does not re-submit the form.
         // "msg" tells the page which success message to show.
-        header('Location: bookings.php?msg=' . urlencode($status));
+        header('Location: bookings.php?msg=' . urlencode($msgKey));
         exit;
 
     // Expected errors (our own messages): show them to the faculty.
@@ -296,9 +314,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /* ---------- Success messages ---------- */
 $msgMap = [
-    'approved'    => 'Booking marked as Approved.',
-    'rescheduled' => 'Consultation rescheduled.',
-    'declined'    => 'Booking declined and slot reopened.',
+    'approved'      => 'Booking marked as Approved.',
+    'rescheduled'   => 'Consultation rescheduled.',
+    'declined'      => 'Booking declined and slot reopened.',
+    'declined_past' => 'Booking declined. The slot time has already passed, so it was closed instead of reopened.',
 ];
 // Pick the message that matches ?msg=... in the URL (or empty if none).
 $msg = $msgMap[$_GET['msg'] ?? ''] ?? '';
@@ -337,7 +356,7 @@ $menuItems = [
         'icon'  => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
     ],
     'declined' => [
-        'label' => 'Decline', 'class' => 'dots-decline', // FIX: was "Declined"
+        'label' => 'Decline', 'class' => 'dots-decline',
         'icon'  => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
     ],
 ];
@@ -471,7 +490,7 @@ require_once __DIR__ . '/includes/header.php';
           $actions = STATUS_TRANSITIONS[$b['status']] ?? [];
         ?>
           <tr>
-            <!-- Column 1: date, time, location (+ reschedule note if any) -->
+            <!-- Column 1: date, time, location (+ reschedule note ONLY when status is rescheduled) -->
             <td>
               <div style="font-weight:700; color:var(--text);"><?= htmlspecialchars($b['slot_date']) ?></div>
               <div style="font-size:0.82rem; color:var(--muted); margin:2px 0;">
@@ -507,7 +526,7 @@ require_once __DIR__ . '/includes/header.php';
             <!-- Column 5: action menu -->
             <td style="text-align:center;">
               <?php if (!$actions): ?>
-                <!-- Final status (declined/completed/cancelled): no actions -->
+                <!-- Final status (approved/declined/completed/cancelled): no actions -->
                 <span style="color:var(--muted);" title="No further actions">—</span>
               <?php else: ?>
                 <div class="action-dropdown">
@@ -663,7 +682,7 @@ document.querySelectorAll('.js-resched').forEach(btn => {
   });
 });
 
-// FIX: quick check in the browser so the faculty sees the error right away.
+// Quick check in the browser so the faculty sees the error right away.
 // (The server checks again anyway, this is only for convenience.)
 document.getElementById('reschedForm').addEventListener('submit', e => {
   const s  = document.getElementById('reschedStart').value;
