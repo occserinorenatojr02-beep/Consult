@@ -27,11 +27,6 @@ LCC students who want a consultation have to go to the faculty room and wait, of
 | bookings | id, slot_id (UNIQUE), student_id, purpose, urgency (`normal` / `urgent`), status (`pending` / `approved` / `declined` / `rescheduled` / `completed` / `cancelled`), faculty_remarks, created_at, updated_at |
 | consultation_notes | id, booking_id (UNIQUE), faculty_id, note_text, action_items, follow_up_status (`none` / `pending` / `resolved`), comment (student acknowledgment), created_at, updated_at |
 
-**Notes on the fields**
-- `consultation_notes.comment` is the **only** student comment field. It holds the student's acknowledgment of the faculty's note.
-- `bookings.faculty_remarks` holds the faculty's remarks. When a booking is rescheduled, it also records the new schedule so the student can see it.
-- `consultation_notes.updated_at` is empty until the faculty edits the note, so the student can tell when a note was changed.
-
 ## CRUD summary
 
 | Resource | Create | Read | Update | Delete |
