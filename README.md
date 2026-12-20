@@ -53,7 +53,7 @@ The faculty pages use the same idea: booking changes, reschedules, slot creation
 | `pending` | `approved`, `rescheduled`, `declined` |
 | `approved` | `rescheduled`, `declined` |
 | `rescheduled` | `approved`, `rescheduled` (again), `declined` |
-| `declined`, `cancelled`, `completed` | Final. No more changes |
+| `declined`, `cancelled`, | Final. No more changes |
 
 - **Approve** is not a dead end. An approved booking keeps the action menu, so a faculty who approved by mistake can still reschedule or decline it. Approve itself is not offered again.
 - **Decline** reopens the slot so another student can book it. If the slot's start time has already passed, the slot is set to `closed` instead. A booking that already has a consultation note cannot be declined.
@@ -78,7 +78,6 @@ The faculty pages use the same idea: booking changes, reschedules, slot creation
 ## Known limitations
 - When a cancelled or declined slot is booked again, the old booking row is reused, so the first student's booking details are overwritten.
 - Rescheduling changes the slot's date and time directly, so the original time is not kept as a separate record (only the new schedule is written in the remarks, and only while the booking is `rescheduled`).
-- The `completed` status exists, but nothing sets it automatically yet.
 - Once a booking is approved, the student cannot cancel it (only the faculty can reschedule or decline it).
 - Approving a rescheduled booking confirms it without the student agreeing to the new time.
 - Online consultations are not a separate type. The faculty writes "Online" or a meeting link in the Location field.
