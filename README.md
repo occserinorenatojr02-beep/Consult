@@ -24,7 +24,7 @@ LCC students who want a consultation have to go to the faculty room and wait, of
 |-------|--------|
 | users | id, full_name, email, password_hash, role (`student` / `faculty`), account_status, student_id, department, created_at |
 | slots | id, faculty_id, slot_date, start_time, end_time, location, status (`available` / `booked` / `closed`), created_at |
-| bookings | id, slot_id (UNIQUE), student_id, purpose, urgency (`normal` / `urgent`), status (`pending` / `approved` / `declined` / `rescheduled` / `completed` / `cancelled`), faculty_remarks, created_at, updated_at |
+| bookings | id, slot_id (UNIQUE), student_id, purpose, urgency (`normal` / `urgent`), status (`pending` / `approved` / `declined` / `rescheduled` / `cancelled`), faculty_remarks, created_at, updated_at |
 | consultation_notes | id, booking_id (UNIQUE), faculty_id, note_text, action_items, follow_up_status (`none` / `pending` / `resolved`), comment (student acknowledgment), created_at, updated_at |
 
 ## CRUD summary
