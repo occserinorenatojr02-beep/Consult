@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/guard.php';
 
-date_default_timezone_set('Asia/Manila'); // para tama ang "today" sa past-date check
+date_default_timezone_set('Asia/Manila'); // so "today" and "now" are correct for past checks
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
@@ -16,7 +16,7 @@ if (empty($_SESSION['csrf_token'])) {
 }
 $csrf = $_SESSION['csrf_token'];
 
-// Mga suhestiyon lang ito. Puwedeng mag-type ng sariling lugar ang faculty.
+// Suggestions only. Faculty can type their own place.
 $locationSuggestions = [
     'Faculty Room',
     'Dean\'s Office',
@@ -37,8 +37,10 @@ function validateLocation(string $loc): void
 }
 
 /* ---------- Validation helper ----------
- * Chine-check ang date, oras, at overlap sa ibang slot ng faculty.
- * $allowPast = true kapag hindi nagbago ang petsa sa pag-edit.
+ * Checks the date, the times, the future rule and overlap with the faculty's other slots.
+ * $allowPast = true ONLY when date, start and end are all unchanged (location-only edit).
+ * Call this inside a transaction: FOR UPDATE locks the overlap range so two
+ * requests cannot take the same time.
  */
 function validateSlotTimes(PDO $pdo, int $fid, string $date, string $start, string $end, int $excludeId, bool $allowPast): void
 {
@@ -53,20 +55,24 @@ function validateSlotTimes(PDO $pdo, int $fid, string $date, string $start, stri
         throw new RuntimeException('Please enter valid start and end times.');
     }
 
-    if (!$allowPast && $date < date('Y-m-d')) {
-        throw new RuntimeException('The date cannot be in the past.');
-    }
     if ($end <= $start) {
         throw new RuntimeException('End time must be later than start time.');
     }
 
+    // FIX: check date AND time, not only the date.
+    if (!$allowPast && new DateTime($date . ' ' . $start) <= new DateTime('now')) {
+        throw new RuntimeException('The slot must start in the future.');
+    }
+
     $ov = $pdo->prepare(
-        'SELECT COUNT(*) FROM slots
+        'SELECT id FROM slots
          WHERE faculty_id = ? AND slot_date = ? AND id <> ?
-           AND start_time < ? AND end_time > ?'
+           AND start_time < ? AND end_time > ?
+         LIMIT 1
+         FOR UPDATE'
     );
     $ov->execute([$fid, $date, $excludeId, $end . ':00', $start . ':00']);
-    if ((int)$ov->fetchColumn() > 0) {
+    if ($ov->fetchColumn() !== false) {
         throw new RuntimeException('That time overlaps with another one of your slots.');
     }
 }
@@ -74,6 +80,7 @@ function validateSlotTimes(PDO $pdo, int $fid, string $date, string $start, stri
 /* ---------- Handle POST ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
+    $action = is_string($action) ? $action : '';
 
     try {
         // CSRF check
@@ -82,50 +89,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new RuntimeException('Invalid or expired form. Please refresh the page and try again.');
         }
 
+        // Safe readers (arrays sent by a tamperer become '').
+        $str = function (string $k): string {
+            $v = $_POST[$k] ?? '';
+            return is_string($v) ? trim($v) : '';
+        };
+
         if ($action === 'add') {
-            $date  = trim($_POST['slot_date'] ?? '');
-            $start = trim($_POST['start_time'] ?? '');
-            $end   = trim($_POST['end_time'] ?? '');
-            $loc   = trim($_POST['location'] ?? '');
+            $date  = $str('slot_date');
+            $start = $str('start_time');
+            $end   = $str('end_time');
+            $loc   = $str('location');
 
             validateLocation($loc);
+
+            $pdo->beginTransaction();
             validateSlotTimes($pdo, $fid, $date, $start, $end, 0, false);
 
             $stmt = $pdo->prepare('INSERT INTO slots (faculty_id, slot_date, start_time, end_time, location) VALUES (?, ?, ?, ?, ?)');
             $stmt->execute([$fid, $date, $start . ':00', $end . ':00', $loc]);
+            $pdo->commit();
 
             header('Location: slots.php?msg=added');
             exit;
 
         } elseif ($action === 'edit') {
             $slotId = (int)($_POST['slot_id'] ?? 0);
-            $date   = trim($_POST['slot_date'] ?? '');
-            $start  = trim($_POST['start_time'] ?? '');
-            $end    = trim($_POST['end_time'] ?? '');
-            $loc    = trim($_POST['location'] ?? '');
+            $date   = $str('slot_date');
+            $start  = $str('start_time');
+            $end    = $str('end_time');
+            $loc    = $str('location');
 
-            // Kunin ang slot mula sa database (kasama ang ownership check)
-            $cur = $pdo->prepare('SELECT slot_date, location, status FROM slots WHERE id = ? AND faculty_id = ?');
+            validateLocation($loc);
+
+            $pdo->beginTransaction();
+
+            // Get the slot from the database (ownership check) and lock the row.
+            $cur = $pdo->prepare(
+                'SELECT slot_date, start_time, end_time, status
+                 FROM slots WHERE id = ? AND faculty_id = ? FOR UPDATE'
+            );
             $cur->execute([$slotId, $fid]);
             $slot = $cur->fetch();
 
             if (!$slot) {
                 throw new RuntimeException('Slot not found or not yours.');
             }
-            // Naka-lock ang slot na may booking na. Gamitin ang Reschedule sa Student Bookings.
+            // A booked slot is locked. Use Reschedule in Student Bookings.
             if ($slot['status'] !== 'available') {
-                throw new RuntimeException('This slot already has a booking. Use Reschedule in Student Bookings instead.');
+                throw new RuntimeException('This slot is not open for editing. If it is booked, use Reschedule in Student Bookings.');
             }
-            validateLocation($loc);
 
-            $dateUnchanged = ($date === $slot['slot_date']);
-            validateSlotTimes($pdo, $fid, $date, $start, $end, $slotId, $dateUnchanged);
+            // FIX: past times are tolerated only when date AND times are unchanged.
+            $unchanged = ($date === $slot['slot_date']
+                && $start === substr($slot['start_time'], 0, 5)
+                && $end === substr($slot['end_time'], 0, 5));
+            validateSlotTimes($pdo, $fid, $date, $start, $end, $slotId, $unchanged);
 
             $stmt = $pdo->prepare(
                 "UPDATE slots SET slot_date = ?, start_time = ?, end_time = ?, location = ?
                  WHERE id = ? AND faculty_id = ? AND status = 'available'"
             );
             $stmt->execute([$date, $start . ':00', $end . ':00', $loc, $slotId, $fid]);
+            $pdo->commit();
 
             header('Location: slots.php?msg=updated');
             exit;
@@ -133,7 +159,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete') {
             $slotId = (int)($_POST['slot_id'] ?? 0);
 
-            // May booking history ba (kahit declined)? Maaaring pumigil ito dahil sa foreign key.
+            $pdo->beginTransaction();
+
+            // Lock the slot row so a student cannot book it while we delete.
+            $lock = $pdo->prepare('SELECT status FROM slots WHERE id = ? AND faculty_id = ? FOR UPDATE');
+            $lock->execute([$slotId, $fid]);
+            $row = $lock->fetch();
+            if (!$row) {
+                throw new RuntimeException('Slot not found or not yours.');
+            }
+
+            // Any booking history (even declined or cancelled) blocks deletion.
             $hist = $pdo->prepare('SELECT COUNT(*) FROM bookings WHERE slot_id = ?');
             $hist->execute([$slotId]);
             if ((int)$hist->fetchColumn() > 0) {
@@ -144,8 +180,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$slotId, $fid]);
 
             if ($stmt->rowCount() === 0) {
-                throw new RuntimeException('Slot could not be deleted. It may be booked or not yours.');
+                throw new RuntimeException('Slot could not be deleted. It may be booked or closed.');
             }
+            $pdo->commit();
 
             header('Location: slots.php?msg=deleted');
             exit;
@@ -155,10 +192,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
     } catch (RuntimeException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         $_SESSION['flash_error'] = $e->getMessage();
         header('Location: slots.php');
         exit;
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         error_log('slots.php error: ' . $e->getMessage());
         $_SESSION['flash_error'] = 'Something went wrong. Please try again.';
         header('Location: slots.php');
@@ -177,9 +216,11 @@ $msg = $messages[$_GET['msg'] ?? ''] ?? '';
 $errorMsg = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_error']);
 
-/* ---------- Load slots ---------- */
+/* ---------- Load slots ----------
+ * history_count = how many bookings this slot ever had (used to hide Delete). */
 $slotsStmt = $pdo->prepare(
-    "SELECT s.*, u.full_name AS student_name
+    "SELECT s.*, u.full_name AS student_name,
+            (SELECT COUNT(*) FROM bookings x WHERE x.slot_id = s.id) AS history_count
      FROM slots s
      LEFT JOIN bookings b ON b.slot_id = s.id AND b.status NOT IN ('declined', 'cancelled')
      LEFT JOIN users u ON b.student_id = u.id
@@ -211,7 +252,7 @@ require_once __DIR__ . '/includes/header.php';
   <div class="alert-error"><?= htmlspecialchars($errorMsg) ?></div>
 <?php endif; ?>
 
-<!-- Mga suhestiyon para sa Location (ginagamit ng add form at ng edit rows) -->
+<!-- Location suggestions (used by the add form and the edit rows) -->
 <datalist id="locationList">
   <?php foreach ($locationSuggestions as $opt): ?>
     <option value="<?= htmlspecialchars($opt) ?>">
@@ -291,12 +332,21 @@ require_once __DIR__ . '/includes/header.php';
                   <button type="submit" class="btn btn-primary btn-sm">Save</button>
                 </form>
 
-                <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this open slot?');">
-                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
-                  <input type="hidden" name="action" value="delete">
-                  <input type="hidden" name="slot_id" value="<?= $sid ?>">
-                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                </form>
+                <?php // FIX: Delete is shown only when the slot never had a booking. ?>
+                <?php if ((int)$s['history_count'] === 0): ?>
+                  <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this open slot?');">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="slot_id" value="<?= $sid ?>">
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                <?php else: ?>
+                  <span class="locked-note">Has booking history</span>
+                <?php endif; ?>
+
+              <?php elseif ($s['status'] === 'closed'): ?>
+                <!-- FIX: closed slots get their own text -->
+                <span class="locked-note">Closed. The time had already passed when it was declined.</span>
               <?php else: ?>
                 <span class="locked-note">Locked. Booked, use Reschedule in Student Bookings.</span>
               <?php endif; ?>
