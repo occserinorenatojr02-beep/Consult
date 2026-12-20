@@ -60,8 +60,9 @@ $csrf = $_SESSION['csrf_token'];
  * ==================================================================== */
 const STATUS_TRANSITIONS = [
     'pending'     => ['approved', 'rescheduled', 'declined'],
-    // FIX: approved is now FINAL. No action button is shown anymore.
-    'approved'    => [],
+    // An approved booking keeps the action menu, so an accidental Approve can be fixed
+    // (reschedule or decline). Approve itself is not offered again.
+    'approved'    => ['rescheduled', 'declined'],
     // A rescheduled booking can be approved, rescheduled again, or declined.
     'rescheduled' => ['approved', 'rescheduled', 'declined'],
     // A finished consultation should not be changed.
@@ -526,7 +527,7 @@ require_once __DIR__ . '/includes/header.php';
             <!-- Column 5: action menu -->
             <td style="text-align:center;">
               <?php if (!$actions): ?>
-                <!-- Final status (approved/declined/completed/cancelled): no actions -->
+                <!-- Final status (declined/completed/cancelled): no actions -->
                 <span style="color:var(--muted);" title="No further actions">—</span>
               <?php else: ?>
                 <div class="action-dropdown">
